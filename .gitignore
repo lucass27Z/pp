@@ -1,0 +1,4 @@
+build/bin/
+target/
+electron-legacy/node_modules/
+electron-legacy/dist/

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';">
+  <title>Notas</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark" aria-hidden="true">N</div><div><div class="brand-name">notas</div><div class="brand-caption">seu espaço de ideias</div></div></div>
+      <button id="new-note" class="new-note" disabled><span>＋</span> Nova nota <kbd>Ctrl N</kbd></button>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Buscar notas..." autocomplete="off"><kbd>Ctrl K</kbd></label>
+      <div class="section-label"><span>SUAS NOTAS</span><span id="note-count" class="count">0</span></div>
+      <nav id="note-list" class="note-list" aria-label="Suas notas"></nav>
+      <div class="sidebar-footer"><div class="privacy"><i></i> Salvo neste dispositivo</div><div class="caption">Simples, privado e sempre seu.</div></div>
+    </aside>
+    <main class="main-panel">
+      <header class="topbar"><div class="breadcrumb"><span>Minhas notas</span><b>/</b><strong id="breadcrumb-title">Nenhuma nota</strong></div><div class="top-actions"><span id="save-status" class="save-status"><i></i><span id="save-label">Salvo</span></span><button id="delete-note" class="delete" type="button" title="Excluir nota" aria-label="Excluir nota" disabled>♲</button></div></header>
+      <section id="editor-view" class="editor" hidden>
+        <div class="editor-content"><div class="date-line"><i></i><span id="note-date"></span></div><input id="note-title" class="title" type="text" placeholder="Título da nota" maxlength="120" aria-label="Título da nota"><div class="summary-block"><label for="note-summary">RESUMO DO PRINT <span id="summary-status"></span></label><textarea id="note-summary" rows="3" placeholder="O resumo extraído da captura aparecerá aqui. Você pode editá-lo."></textarea></div><div class="rule"></div><textarea id="note-body" class="body" placeholder="Comece a escrever suas ideias..." aria-label="Conteúdo da nota"></textarea>
+          <section id="screenshots-section" class="screenshots-section" hidden><div class="attachment-heading">CAPTURAS DE TELA <span id="screenshot-count"></span></div><div id="screenshots" class="screenshots-grid"></div></section>
+        </div>
+        <footer class="editor-footer"><div class="paste-hint"><span>▧</span> Copiou uma captura? Ela vira uma nota automaticamente.</div><span id="word-count" class="word-count">0 palavras</span></footer>
+      </section>
+      <section id="empty-view" class="empty-view"><div class="empty-icon" aria-hidden="true">＋</div><h1>Um espaço em branco, cheio de possibilidades.</h1><p>Crie uma nota para guardar suas ideias e capturas de tela.</p><button id="empty-new-note" class="new-note" disabled>＋ Criar minha primeira nota</button></section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="image-dialog" class="image-dialog"><button id="close-image" class="close-image" type="button" aria-label="Fechar visualização">×</button><img id="dialog-image" alt="Captura de tela ampliada"></dialog>
+  <script src="screenshot-summary.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
+
+
+
+
