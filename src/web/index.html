@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notas</title>
+  <style>
+    :root {
+      --surface: #dde0e2;
+      --canvas: #cfd3d5;
+      --line: #b6bbc0;
+      --text: #202124;
+      --muted: #5f6368;
+      --hover: #c3c7ca;
+      --yellow: #e3e5e7;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      background: var(--canvas);
+      color: var(--text);
+      font-family: "Google Sans", "Segoe UI", Arial, sans-serif;
+    }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    .topbar {
+      height: 64px;
+      position: fixed;
+      z-index: 30;
+      inset: 0 0 auto 0;
+      display: grid;
+      grid-template-columns: 56px 180px minmax(180px, 720px) 1fr 48px;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px 8px 8px;
+      background: var(--surface);
+      border-bottom: 1px solid #b7bbbe;
+    }
+    .menu, .top-icon {
+      width: 48px;
+      height: 48px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 21px;
+    }
+    .menu:hover, .top-icon:hover { background: var(--hover); }
+    .brand { display: flex; align-items: center; gap: 8px; color: #5f6368; font-size: 22px; }
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      color: #25282a;
+      background: #777c80;
+      border-radius: 12px 12px 12px 4px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .search {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      border-radius: 8px;
+      background: #c7cbcd;
+    }
+    .search:focus-within {
+      background: #d4d7d9;
+      box-shadow: 0 1px 2px rgba(60,64,67,.25), 0 2px 6px rgba(60,64,67,.12);
+    }
+    .search input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: 16px;
+    }
+    .top-actions { display: flex; justify-content: flex-end; }
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 50%;
+      background: #c1c5c8;
+      cursor: pointer;
+    }
+    .nav {
+      position: fixed;
+      z-index: 20;
+      top: 64px;
+      bottom: 0;
+      left: 0;
+      width: 72px;
+      padding: 8px 12px;
+      background: var(--surface);
+      border-right: 1px solid transparent;
+    }
+    .nav.open { width: 280px; box-shadow: 1px 0 4px rgba(60,64,67,.08); }
+    .nav-item {
+      width: 48px;
+      height: 48px;
+      border: 0;
+      border-radius: 24px;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 0 14px;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .nav.open .nav-item { width: 256px; }
+    .nav-item.active { background: #e3e5e7; }
+    .nav-item:hover { background: #c3c7ca; }
+    .nav-item.active:hover { background: #d8dadd; }
+    .nav-icon { width: 20px; font-size: 18px; text-align: center; flex: 0 0 20px; }
+    .content {
+      position: fixed;
+      inset: 64px 0 0 72px;
+      overflow-y: auto;
+      padding: 32px 32px 80px;
+    }
+    .composer {
+      max-width: 600px;
+      height: 46px;
+      margin: 0 auto 34px;
+      border: 1px solid #b9bdc0;
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px rgba(60,64,67,.15);
+      display: grid;
+      grid-template-columns: 1fr 44px 44px;
+      align-items: center;
+      padding: 0 4px 0 16px;
+    }
+    .composer button {
+      width: 38px;
+      height: 38px;
+      border: 2px solid #202124;
+      border-radius: 6px;
+      background: #8a8f93;
+      cursor: pointer;
+      color: #202124;
+      box-shadow: 3px 3px 0 #202124;
+      margin-right: 3px;
+      transition: transform .08s, box-shadow .08s;
+    }
+    .composer button:hover { background: #9ba0a4; }
+    .composer button:active {
+      transform: translate(3px,3px);
+      box-shadow: 0 0 0 #202124;
+    }
+    .composer-placeholder { color: #5f6368; cursor: text; }
+    .cards {
+      max-width: 1200px;
+      margin: 0 auto;
+      columns: 5 220px;
+      column-gap: 14px;
+    }
+    .card {
+      break-inside: avoid;
+      display: inline-block;
+      width: 100%;
+      margin: 0 0 14px;
+      border: 1px solid #b9bdc0;
+      border-radius: 8px;
+      background: var(--surface);
+      overflow: hidden;
+      cursor: pointer;
+      transition: box-shadow .12s, border-color .12s;
+    }
+    .card:hover {
+      border-color: #b2b7ba;
+      box-shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px rgba(60,64,67,.15);
+    }
+    .card-image { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+    .card-content { padding: 12px 16px 14px; }
+    .card-title { font-size: 16px; font-weight: 600; line-height: 1.35; margin-bottom: 8px; }
+    .card-text { color: #50555a; font-size: 14px; line-height: 1.55; white-space: pre-wrap; }
+    .empty { max-width: 400px; margin: 120px auto; text-align: center; color: #80868b; }
+    .empty-icon { font-size: 120px; opacity: .45; }
+
+    .overlay {
+      position: fixed;
+      z-index: 50;
+      inset: 0;
+      background: rgba(32,33,36,.38);
+      display: none;
+      place-items: start center;
+      padding-top: 96px;
+    }
+    .overlay.open { display: grid; }
+    .modal {
+      width: min(600px, calc(100vw - 32px));
+      max-height: calc(100vh - 140px);
+      overflow-y: auto;
+      border-radius: 8px;
+      background: #dadddf;
+      box-shadow: 0 8px 24px rgba(60,64,67,.35);
+      padding: 18px 20px 12px;
+    }
+    .modal input, .modal textarea {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+    }
+    .modal-title { font-size: 20px; font-weight: 600; padding: 2px 0 12px; }
+    .modal-summary { color: #5f6368; min-height: 44px; resize: none; padding: 6px 0; }
+    .modal-body { min-height: 130px; resize: vertical; line-height: 1.55; padding: 10px 0; }
+    .modal-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap: 8px; padding: 8px 0; }
+    .modal-image { width: 100%; max-height: 260px; object-fit: contain; border: 1px solid #b9bdc0; border-radius: 6px; }
+    .modal-actions { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #eee; margin-top: 8px; padding-top: 8px; }
+    .modal-actions button { height: 36px; border: 0; border-radius: 4px; background: transparent; padding: 0 12px; cursor: pointer; }
+    .modal-actions button:hover { background: #c3c7ca; }
+    .delete { color: #d93025; }
+    .toast {
+      position: fixed;
+      z-index: 80;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 20px);
+      background: #202124;
+      color: #25282a;
+      border-radius: 4px;
+      padding: 10px 16px;
+      opacity: 0;
+      transition: .18s;
+      font-size: 14px;
+    }
+    .toast.show { transform: translate(-50%,0); opacity: 1; }
+    @media (max-width: 760px) {
+      .topbar { grid-template-columns: 48px 1fr 48px 48px; }
+      .brand { display: none; }
+      .nav { width: 72px; }
+      .content { left: 72px; padding-inline: 12px; }
+      .cards { columns: 2 150px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button class="menu" id="menu" aria-label="Menu">☰</button>
+    <div class="brand"><div class="brand-mark">N</div><span>Notas</span></div>
+    <div class="search">
+      <button class="top-icon" aria-label="Buscar">⌕</button>
+      <input id="search" placeholder="Pesquisar">
+    </div>
+    <div></div>
+    <button class="avatar" title="Conta"></button>
+  </header>
+  <nav class="nav" id="nav">
+    <button class="nav-item active" id="allNotes"><span class="nav-icon">◉</span><span>Notas</span></button>
+    <button class="nav-item" id="capture"><span class="nav-icon">▣</span><span>Capturas</span></button>
+  </nav>
+  <main class="content">
+    <div class="composer" id="composer">
+      <span class="composer-placeholder">Criar uma nota…</span>
+      <button title="Criar nota" id="quickCreate">✎</button>
+      <button title="Adicionar print" id="quickCapture">▣</button>
+    </div>
+    <div class="cards" id="cards"></div>
+  </main>
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <input class="modal-title" id="modalTitle" placeholder="Título">
+      <textarea class="modal-summary" id="modalSummary" placeholder="Resumo"></textarea>
+      <textarea class="modal-body" id="modalBody" placeholder="Criar uma nota…"></textarea>
+      <div class="modal-images" id="modalImages"></div>
+      <div class="modal-actions">
+        <button class="delete" id="deleteNote">Excluir</button>
+        <button id="closeModal">Fechar</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script>
+    const cards = document.getElementById('cards');
+    const search = document.getElementById('search');
+    const overlay = document.getElementById('overlay');
+    let notes = [];
+    let activeId = null;
+    let saveTimer = null;
+
+    function isoNow() { return new Date().toISOString(); }
+    function activeNote() { return notes.find(note => note.id === activeId); }
+    function escapeHtml(value) {
+      const div = document.createElement('div');
+      div.textContent = value || '';
+      return div.innerHTML;
+    }
+    function toast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(el.timer);
+      el.timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveNotes, 350);
+    }
+    async function saveNotes() {
+      notes.sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+      try {
+        const response = await fetch('/api/notes', {
+          method: 'PUT',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify(notes)
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+    function createNote() {
+      const now = isoNow();
+      const note = {id:crypto.randomUUID(), title:'', summary:'', summaryStatus:'', body:'', images:[], createdAt:now, updatedAt:now};
+      notes.unshift(note);
+      activeId = note.id;
+      scheduleSave();
+      openModal();
+      renderCards();
+    }
+    function renderCards() {
+      const term = search.value.trim().toLowerCase();
+      const filtered = notes.filter(note =>
+        (note.title + ' ' + note.summary + ' ' + note.body).toLowerCase().includes(term)
+      );
+      if (!filtered.length) {
+        cards.innerHTML = '<div class="empty"><div class="empty-icon">▣</div><div>As notas que você adicionar aparecerão aqui</div></div>';
+        return;
+      }
+      cards.innerHTML = filtered.map(note => {
+        const image = note.images?.[0];
+        return `
+          <article class="card" data-id="${escapeHtml(note.id)}">
+            ${image ? `<img class="card-image" src="/api/images/${encodeURIComponent(image.file)}" alt="">` : ''}
+            <div class="card-content">
+              ${note.title ? `<div class="card-title">${escapeHtml(note.title)}</div>` : ''}
+              ${note.summaryStatus ? `<div class="card-text">${escapeHtml(note.summaryStatus)}</div>` : ''}
+              ${note.summary ? `<div class="card-text">${escapeHtml(note.summary)}</div>` : ''}
+              ${note.body ? `<div class="card-text">${escapeHtml(note.body)}</div>` : ''}
+            </div>
+          </article>`;
+      }).join('');
+      document.querySelectorAll('.card').forEach(card => {
+        card.onclick = () => { activeId = card.dataset.id; openModal(); };
+      });
+    }
+    function openModal() {
+      const note = activeNote();
+      if (!note) return;
+      document.getElementById('modalTitle').value = note.title || '';
+      document.getElementById('modalSummary').value = note.summary || '';
+      document.getElementById('modalBody').value = note.body || '';
+      document.getElementById('modalImages').innerHTML = (note.images || []).map(image =>
+        `<img class="modal-image" src="/api/images/${encodeURIComponent(image.file)}" alt="">`
+      ).join('');
+      overlay.classList.add('open');
+      document.getElementById('modalTitle').focus();
+    }
+    function closeModal() {
+      overlay.classList.remove('open');
+      renderCards();
+    }
+    for (const [id,key] of [['modalTitle','title'],['modalSummary','summary'],['modalBody','body']]) {
+      document.getElementById(id).oninput = event => {
+        const note = activeNote();
+        if (!note) return;
+        note[key] = event.target.value;
+        note.updatedAt = isoNow();
+        scheduleSave();
+        renderCards();
+      };
+    }
+    document.getElementById('closeModal').onclick = closeModal;
+    overlay.onclick = event => { if (event.target === overlay) closeModal(); };
+    document.getElementById('deleteNote').onclick = () => {
+      if (!activeId || !confirm('Excluir esta nota?')) return;
+      notes = notes.filter(note => note.id !== activeId);
+      activeId = null;
+      scheduleSave();
+      closeModal();
+      renderCards();
+    };
+    document.getElementById('quickCreate').onclick = createNote;
+    document.getElementById('composer').onclick = event => {
+      if (event.target.classList.contains('composer-placeholder') || event.target === document.getElementById('composer')) createNote();
+    };
+    document.getElementById('capture').onclick = async () => {
+      try {
+        if (!navigator.clipboard?.read) throw new Error('Permita o acesso à área de transferência.');
+        const items = await navigator.clipboard.read();
+        const entry = items.find(item => item.types.some(type => type.startsWith('image/')));
+        if (!entry) throw new Error('Nenhuma imagem encontrada na área de transferência.');
+        const type = entry.types.find(value => value.startsWith('image/')) || 'image/png';
+        const blob = await entry.getType(type);
+        const bytes = await blob.arrayBuffer();
+        let binary = '';
+        const chunk = new Uint8Array(bytes);
+        for (let i=0;i<chunk.length;i+=8192) binary += String.fromCharCode(...chunk.subarray(i,i+8192));
+        const dataUrl = 'data:' + type + ';base64,' + btoa(binary);
+        const response = await fetch('/api/captures', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataUrl,name:'Captura da área de transferência'})});
+        if (!response.ok) throw new Error((await response.json()).error);
+        await load();
+        toast('Captura adicionada');
+      } catch (error) { toast(error.message); }
+    };
+    document.getElementById('quickCapture').onclick = () => document.getElementById('capture').click();
+    document.getElementById('menu').onclick = () => document.getElementById('nav').classList.toggle('open');
+    document.getElementById('allNotes').onclick = () => { search.value=''; renderCards(); };
+    search.oninput = renderCards;
+
+    async function load() {
+      const response = await fetch('/api/notes');
+      if (!response.ok) throw new Error('Não foi possível carregar as notas.');
+      const loaded = await response.json();
+      loaded.sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+      const editing = activeId && overlay.classList.contains('open');
+      const current = activeId;
+      notes = loaded;
+      if (editing && activeId && !notes.some(note => note.id === activeId)) activeId = null;
+      if (!activeId && !editing) activeId = notes[0]?.id || null;
+      if (current !== activeId) activeId = current;
+      renderCards();
+    }
+    load().catch(error => toast(error.message));
+    setInterval(() => load().catch(() => {}), 1500);
+  </script>
+</body>
+</html>

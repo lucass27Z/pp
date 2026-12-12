@@ -22,6 +22,21 @@ cargo test
 cargo build --release
 ```
 
+## Interface web
+
+O projeto inicia uma interface web no endereço `http://127.0.0.1:3000`.
+
+```sh
+cargo run
+```
+
+Na interface é possível criar e pesquisar notas, editar títulos e resumos e adicionar prints copiados
+para a área de transferência. O Rust mantém o armazenamento local em `%APPDATA%\Notas` e executa
+o OCR local do Windows.
+
+Com `cargo run` ativo, o backend também monitora a área de transferência a cada 800 ms e cria
+automaticamente uma nova nota quando um novo print é copiado.
+
 ## Estrutura
 
 | Arquivo | Papel |

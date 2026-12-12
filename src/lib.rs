@@ -1,8 +1,8 @@
-mod app;
+mod server;
 mod ocr;
 mod store;
 mod summary;
 
 pub fn run() {
-    app::run();
+    server::run();
 }
