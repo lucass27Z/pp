@@ -20,8 +20,13 @@ use std::{
 };
 use uuid::Uuid;
 
-const GREEN: Color32 = Color32::from_rgb(47, 114, 89);
-const MUTED: Color32 = Color32::from_rgb(139, 146, 140);
+const GREEN: Color32 = Color32::from_rgb(124, 201, 156);
+const MUTED: Color32 = Color32::from_rgb(164, 174, 167);
+const CANVAS: Color32 = Color32::from_rgb(27, 30, 28);
+const SIDEBAR: Color32 = Color32::from_rgb(32, 36, 33);
+const CARD: Color32 = Color32::from_rgb(39, 44, 41);
+const BORDER: Color32 = Color32::from_rgb(58, 65, 60);
+const ERROR: Color32 = Color32::from_rgb(255, 142, 135);
 
 pub fn run() {
     let options = eframe::NativeOptions {
@@ -46,6 +51,8 @@ struct NotesApp {
     active_note: Option<String>,
     search: String,
     focus_search: bool,
+    captures_only: bool,
+    editor_open: bool,
     dirty_since: Option<Instant>,
     save_error: Option<String>,
     toast: Option<(String, Instant)>,
@@ -61,7 +68,17 @@ struct NotesApp {
 
 impl NotesApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        cc.egui_ctx.set_visuals(egui::Visuals::light());
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = CANVAS;
+        visuals.window_fill = CARD;
+        visuals.extreme_bg_color = SIDEBAR;
+        visuals.faint_bg_color = SIDEBAR;
+        visuals.widgets.noninteractive.bg_fill = CARD;
+        visuals.widgets.inactive.bg_fill = SIDEBAR;
+        visuals.widgets.hovered.bg_fill = BORDER;
+        visuals.widgets.active.bg_fill = BORDER;
+        visuals.selection.bg_fill = GREEN;
+        cc.egui_ctx.set_visuals(visuals);
 
         let (analysis_tx, analysis_rx) = mpsc::channel();
         let (capture_tx, capture_rx) = mpsc::channel();
@@ -72,6 +89,8 @@ impl NotesApp {
             active_note: None,
             search: String::new(),
             focus_search: false,
+            captures_only: false,
+            editor_open: false,
             dirty_since: None,
             save_error: None,
             toast: None,
@@ -142,6 +161,7 @@ impl NotesApp {
         };
         self.active_note = Some(note.id.clone());
         self.notes.insert(0, note);
+        self.editor_open = true;
         self.dirty_since = Some(Instant::now());
         self.toast("Nova nota criada".into());
     }
@@ -245,6 +265,7 @@ impl NotesApp {
             .iter()
             .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
             .map(|note| note.id.clone());
+        self.editor_open = false;
         self.confirm_delete = false;
         self.dirty_since = Some(Instant::now());
         self.toast("Nota excluída".into());
@@ -391,175 +412,261 @@ impl NotesApp {
     }
 
     fn show_sidebar(&mut self, ctx: &egui::Context) {
-        let mut selected = None;
         egui::SidePanel::left("notes-sidebar")
-            .exact_width(270.0)
+            .exact_width(238.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(Color32::from_rgb(251, 251, 249))
-                    .inner_margin(egui::Margin::same(18)),
+                    .fill(SIDEBAR)
+                    .inner_margin(egui::Margin::symmetric(16, 20)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new("N")
                             .strong()
-                            .size(22.0)
+                            .size(25.0)
                             .color(GREEN),
                     );
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("notas").strong().size(19.0));
-                        ui.label(RichText::new("seu espaço de ideias").size(10.0).color(MUTED));
+                        ui.label(RichText::new("Caderno").strong().size(18.0));
+                        ui.label(RichText::new("notas locais").size(10.0).color(MUTED));
                     });
                 });
-                ui.add_space(18.0);
+                ui.add_space(26.0);
                 if ui
                     .add_enabled(
                         self.storage_ready,
-                        egui::Button::new(RichText::new("＋  Nova nota").color(Color32::WHITE))
+                        egui::Button::new(
+                            RichText::new("＋   Nova nota")
+                                .color(Color32::from_rgb(20, 33, 25)),
+                        )
                             .fill(GREEN)
-                            .min_size(Vec2::new(ui.available_width(), 40.0)),
+                            .corner_radius(egui::CornerRadius::same(12))
+                            .min_size(Vec2::new(ui.available_width(), 44.0)),
                     )
                     .clicked()
                 {
                     self.create_note();
                 }
-                ui.add_space(14.0);
-                let search = ui.add(
-                    egui::TextEdit::singleline(&mut self.search)
-                        .hint_text("Buscar notas...")
-                        .desired_width(f32::INFINITY),
-                );
-                if self.focus_search {
-                    search.request_focus();
-                    self.focus_search = false;
+                ui.add_space(26.0);
+                ui.label(RichText::new("BIBLIOTECA").strong().size(10.0).color(MUTED));
+                ui.add_space(8.0);
+                if ui
+                    .selectable_label(!self.captures_only, "▤   Todas as notas")
+                    .clicked()
+                {
+                    self.captures_only = false;
                 }
-                ui.add_space(20.0);
+                if ui
+                    .selectable_label(self.captures_only, "▧   Capturas")
+                    .clicked()
+                {
+                    self.captures_only = true;
+                }
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                    let save_status = if self.dirty_since.is_some() {
+                        "Salvando alterações…"
+                    } else if self.save_error.is_some() {
+                        "Erro ao salvar"
+                    } else {
+                        "Salvo neste dispositivo"
+                    };
+                    let color = if self.save_error.is_some() {
+                        ERROR
+                    } else {
+                        MUTED
+                    };
+                    ui.label(RichText::new(save_status).size(10.0).color(color));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Suas ideias, em um só lugar.").size(10.0).color(MUTED));
+                });
+            });
+    }
+
+    fn show_main_panel(&mut self, ctx: &egui::Context) {
+        let mut selected = None;
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(CANVAS).inner_margin(egui::Margin::symmetric(28, 22)))
+            .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("SUAS NOTAS").strong().size(10.0).color(MUTED));
+                    ui.label(RichText::new("⌕").size(22.0).color(MUTED));
+                    let search = ui.add_sized(
+                        [ui.available_width().min(520.0), 42.0],
+                        egui::TextEdit::singleline(&mut self.search)
+                            .hint_text("Buscar notas")
+                            .margin(egui::Margin::symmetric(14, 8)),
+                    );
+                    if self.focus_search {
+                        search.request_focus();
+                        self.focus_search = false;
+                    }
+                });
+                ui.add_space(22.0);
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.heading(if self.captures_only { "Capturas" } else { "Todas as notas" });
+                        ui.label(RichText::new("Suas ideias organizadas em cartões.").color(MUTED));
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(self.notes.len().to_string());
+                        if ui
+                            .add_enabled(
+                                self.storage_ready,
+                                egui::Button::new("＋ Nova nota")
+                                    .fill(GREEN)
+                                    .corner_radius(egui::CornerRadius::same(10)),
+                            )
+                            .clicked()
+                        {
+                            self.create_note();
+                        }
                     });
                 });
-                ui.add_space(6.0);
+                ui.add_space(18.0);
+                if let Some(error) = &self.save_error {
+                    ui.colored_label(ERROR, error);
+                }
 
                 let query = self.search.to_lowercase();
                 let mut visible: Vec<Note> = self
                     .notes
                     .iter()
                     .filter(|note| {
-                        format!("{} {} {}", note.title, note.summary, note.body)
-                            .to_lowercase()
-                            .contains(&query)
+                        (!self.captures_only || !note.images.is_empty())
+                            && format!("{} {} {}", note.title, note.summary, note.body)
+                                .to_lowercase()
+                                .contains(&query)
                     })
                     .cloned()
                     .collect();
                 visible.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+                let has_notes = !self.notes.is_empty();
+                ui.label(
+                    RichText::new(format!("{} notas", visible.len()))
+                        .size(11.0)
+                        .color(MUTED),
+                );
+                ui.add_space(10.0);
                 egui::ScrollArea::vertical()
+                    .id_salt("notes-card-grid")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        for note in visible {
-                            let title = display_title(&note);
-                            let preview = if !note.summary.trim().is_empty() {
-                                note.summary.clone()
-                            } else if !note.body.trim().is_empty() {
-                                note.body.clone()
-                            } else if !note.images.is_empty() {
-                                "Captura de tela".to_owned()
-                            } else {
-                                "Nota vazia".to_owned()
-                            };
-                            let label = format!(
-                                "{title}\n{}\n{}{}",
-                                truncate(&preview, 46),
-                                display_date(&note.updated_at),
-                                if note.images.is_empty() {
-                                    String::new()
+                        if visible.is_empty() {
+                            ui.vertical_centered(|ui| {
+                                ui.add_space(100.0);
+                                if has_notes {
+                                    ui.heading("Nenhuma nota encontrada");
+                                    ui.label("Tente outra busca ou escolha outra seção.");
                                 } else {
-                                    format!(" · {} captura(s)", note.images.len())
+                                    ui.heading("Seu caderno está pronto");
+                                    ui.label(
+                                        "Crie uma nota ou copie uma captura de tela para começar.",
+                                    );
                                 }
-                            );
-                            if ui
-                                .selectable_label(
-                                    self.active_note.as_deref() == Some(note.id.as_str()),
-                                    label,
-                                )
-                                .clicked()
-                            {
-                                selected = Some(note.id);
-                            }
+                            });
+                            return;
                         }
+                        let column_count = if ui.available_width() > 760.0 { 3 } else { 2 };
+                        ui.columns(column_count, |columns| {
+                            for (index, note) in visible.iter().enumerate() {
+                                let column = &mut columns[index % column_count];
+                                let card = egui::Frame::new()
+                                    .fill(CARD)
+                                    .stroke(egui::Stroke::new(1.0, BORDER))
+                                    .corner_radius(egui::CornerRadius::same(14))
+                                    .inner_margin(egui::Margin::same(15))
+                                    .show(column, |ui| {
+                                        ui.set_min_width((ui.available_width() - 2.0).max(120.0));
+                                        ui.label(
+                                            RichText::new(display_title(note))
+                                                .strong()
+                                                .size(15.0),
+                                        );
+                                        let preview = if !note.summary.trim().is_empty() {
+                                            note.summary.as_str()
+                                        } else if !note.body.trim().is_empty() {
+                                            note.body.as_str()
+                                        } else if !note.images.is_empty() {
+                                            "Captura de tela"
+                                        } else {
+                                            "Nota vazia"
+                                        };
+                                        ui.add_space(7.0);
+                                        ui.label(RichText::new(truncate(preview, 150)).size(12.0));
+                                        if let Some(image) = note.images.first() {
+                                            if let Ok(texture) = self.load_image(ctx, &image.file) {
+                                                ui.add_space(10.0);
+                                                ui.add(
+                                                    egui::Image::new((
+                                                        texture.id(),
+                                                        Vec2::new(
+                                                            ui.available_width().min(240.0),
+                                                            120.0,
+                                                        ),
+                                                    ))
+                                                    .maintain_aspect_ratio(true),
+                                                );
+                                            }
+                                        }
+                                        ui.add_space(13.0);
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                RichText::new(display_date(&note.updated_at))
+                                                    .size(10.0)
+                                                    .color(MUTED),
+                                            );
+                                            if !note.images.is_empty() {
+                                                ui.label(
+                                                    RichText::new(format!(
+                                                        "· {} captura(s)",
+                                                        note.images.len()
+                                                    ))
+                                                    .size(10.0)
+                                                    .color(MUTED),
+                                                );
+                                            }
+                                        });
+                                    });
+                                let response = column.interact(
+                                    card.response.rect,
+                                    egui::Id::new(("note-card", &note.id)),
+                                    egui::Sense::click(),
+                                );
+                                if response.clicked() {
+                                    selected = Some(note.id.clone());
+                                }
+                                column.add_space(12.0);
+                            }
+                        });
                     });
-                ui.with_layout(
-                    egui::Layout::bottom_up(egui::Align::LEFT),
-                    |ui| {
-                        ui.label(RichText::new("Simples, privado e sempre seu.").size(9.0).color(MUTED));
-                        ui.label(RichText::new("● Salvo neste dispositivo").size(10.0).color(MUTED));
-                    },
-                );
+                if let Some(id) = selected {
+                    self.active_note = Some(id);
+                    self.editor_open = true;
+                }
             });
-        if let Some(id) = selected {
-            self.active_note = Some(id);
-        }
     }
 
-    fn show_main_panel(&mut self, ctx: &egui::Context) {
-        let active_index = self.active_index();
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(Color32::WHITE))
+    fn show_editor_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.active_index() else {
+            self.editor_open = false;
+            return;
+        };
+        if !self.editor_open {
+            return;
+        }
+        let mut open = self.editor_open;
+        let title = display_title(&self.notes[index]);
+        egui::Window::new(title)
+            .id(egui::Id::new("note-editor"))
+            .open(&mut open)
+            .default_size([620.0, 620.0])
+            .resizable(true)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let title = active_index
-                        .map(|index| display_title(&self.notes[index]))
-                        .unwrap_or_else(|| "Nenhuma nota".into());
-                    ui.label(RichText::new("Minhas notas  /  ").color(MUTED));
-                    ui.label(RichText::new(title).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if active_index.is_some()
-                            && ui.button("Excluir nota").on_hover_text("Excluir nota").clicked()
-                        {
-                            self.confirm_delete = true;
-                        }
-                        let label = if self.dirty_since.is_some() {
-                            "Salvando..."
-                        } else if self.save_error.is_some() {
-                            "Erro ao salvar"
-                        } else {
-                            "Salvo"
-                        };
-                        ui.label(RichText::new(label).color(if self.save_error.is_some() {
-                            Color32::from_rgb(185, 77, 70)
-                        } else {
-                            MUTED
-                        }));
-                    });
-                });
-                ui.separator();
-
-                if let Some(error) = &self.save_error {
-                    ui.colored_label(Color32::from_rgb(185, 77, 70), error);
-                }
-                if let Some(index) = active_index {
-                    egui::ScrollArea::vertical()
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.show_editor(ui, ctx, index));
-                } else {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space(150.0);
-                        ui.label(RichText::new("＋").size(48.0).color(GREEN));
-                        ui.heading("Um espaço em branco, cheio de possibilidades.");
-                        ui.label("Crie uma nota para guardar suas ideias e capturas de tela.");
-                        ui.add_space(16.0);
-                        if ui
-                            .add_enabled(self.storage_ready, egui::Button::new("＋ Criar minha primeira nota"))
-                            .clicked()
-                        {
-                            self.create_note();
-                        }
-                    });
-                }
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.show_editor(ui, ctx, index));
             });
+        self.editor_open = open;
     }
 
     fn show_editor(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, index: usize) {
@@ -772,6 +879,7 @@ impl eframe::App for NotesApp {
         }
         self.show_sidebar(ctx);
         self.show_main_panel(ctx);
+        self.show_editor_window(ctx);
         self.show_zoomed_image(ctx);
         self.show_delete_confirmation(ctx);
 
@@ -781,7 +889,7 @@ impl eframe::App for NotesApp {
                     .anchor(egui::Align2::RIGHT_BOTTOM, [-20.0, -18.0])
                     .show(ctx, |ui| {
                         egui::Frame::new()
-                            .fill(Color32::from_rgb(238, 246, 239))
+                            .fill(Color32::from_rgb(40, 58, 47))
                             .corner_radius(egui::CornerRadius::same(8))
                             .inner_margin(egui::Margin::same(12))
                             .show(ui, |ui| {
