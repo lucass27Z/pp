@@ -1,4 +1,7 @@
 build/bin/
 target/
 electron-legacy/node_modules/
+web/node_modules/
+web/.next/
+web/.vercel/
 electron-legacy/dist/
