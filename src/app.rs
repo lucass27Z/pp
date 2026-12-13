@@ -1,4 +1,5 @@
 use crate::{
+    drive::{self, DriveCommand, DriveEvent},
     ocr::recognize_text,
     store::{Image, Note, Store},
     summary::{summarize_ocr_text, OcrSummary},
@@ -53,6 +54,14 @@ struct NotesApp {
     focus_search: bool,
     captures_only: bool,
     editor_open: bool,
+    drive_settings_open: bool,
+    drive_client_id: String,
+    drive_client_secret: String,
+    drive_status: String,
+    drive_connected: bool,
+    drive_busy: bool,
+    drive_folder_id: Option<String>,
+    drive_command_tx: Option<Sender<DriveCommand>>,
     dirty_since: Option<Instant>,
     save_error: Option<String>,
     toast: Option<(String, Instant)>,
@@ -60,6 +69,7 @@ struct NotesApp {
     zoomed_image: Option<String>,
     image_cache: HashMap<String, TextureHandle>,
     capture_rx: Receiver<Result<String, String>>,
+    drive_event_rx: Receiver<DriveEvent>,
     analysis_tx: Sender<(String, Result<OcrSummary, String>)>,
     analysis_rx: Receiver<(String, Result<OcrSummary, String>)>,
     analysis_queue: VecDeque<(String, String)>,
@@ -82,6 +92,7 @@ impl NotesApp {
 
         let (analysis_tx, analysis_rx) = mpsc::channel();
         let (capture_tx, capture_rx) = mpsc::channel();
+        let (drive_event_tx, drive_event_rx) = mpsc::channel();
         let mut app = Self {
             store: None,
             storage_ready: false,
@@ -91,6 +102,14 @@ impl NotesApp {
             focus_search: false,
             captures_only: false,
             editor_open: false,
+            drive_settings_open: false,
+            drive_client_id: String::new(),
+            drive_client_secret: String::new(),
+            drive_status: "Desconectado".into(),
+            drive_connected: false,
+            drive_busy: false,
+            drive_folder_id: None,
+            drive_command_tx: None,
             dirty_since: None,
             save_error: None,
             toast: None,
@@ -98,6 +117,7 @@ impl NotesApp {
             zoomed_image: None,
             image_cache: HashMap::new(),
             capture_rx,
+            drive_event_rx,
             analysis_tx,
             analysis_rx,
             analysis_queue: VecDeque::new(),
@@ -105,31 +125,82 @@ impl NotesApp {
         };
 
         match directories::BaseDirs::new() {
-            Some(dirs) => match Store::new(dirs.config_dir().join("Notas")) {
-                Ok(store) => {
-                    if let Err(error) = store.prune_images() {
-                        app.save_error = Some(format!(
-                            "não foi possível limpar imagens órfãs: {error}"
-                        ));
-                    }
-                    let store = Arc::new(store);
-                    match store.load_notes() {
-                        Ok(mut notes) => {
-                            app.storage_ready = true;
-                            notes.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-                            app.active_note = notes.first().map(|note| note.id.clone());
-                            app.notes = notes;
-                            app.store = Some(store.clone());
-                            thread::spawn(move || watch_clipboard(store, capture_tx));
+            Some(dirs) => {
+                let data_dir = dirs.config_dir().join("Notas");
+                match Store::new(data_dir.clone()) {
+                    Ok(store) => {
+                        if let Err(error) = store.prune_images() {
+                            app.save_error = Some(format!(
+                                "não foi possível limpar imagens órfãs: {error}"
+                            ));
                         }
-                        Err(error) => app.save_error = Some(error),
+                        let store = Arc::new(store);
+                        match store.load_notes() {
+                            Ok(mut notes) => {
+                                app.storage_ready = true;
+                                notes.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+                                app.active_note = notes.first().map(|note| note.id.clone());
+                                app.notes = notes;
+                                app.store = Some(store.clone());
+                                let clipboard_store = store.clone();
+                                thread::spawn(move || {
+                                    watch_clipboard(clipboard_store, capture_tx)
+                                });
+                                match drive::DriveSettings::load(&data_dir) {
+                                    Ok(settings) => {
+                                        app.drive_client_id = settings.client_id;
+                                        app.drive_folder_id = settings.folder_id;
+                                    }
+                                    Err(error) => app.drive_status = error,
+                                }
+                                match drive::start_worker(store, data_dir, drive_event_tx) {
+                                    Ok(sender) => {
+                                        if !app.drive_client_id.is_empty() {
+                                            app.drive_status = "Verificando conexão…".into();
+                                            let _ = sender.send(DriveCommand::Resume);
+                                        }
+                                        app.drive_command_tx = Some(sender);
+                                    }
+                                    Err(error) => app.drive_status = error,
+                                }
+                            }
+                            Err(error) => app.save_error = Some(error),
+                        }
+                    }
+                    Err(error) => {
+                        app.save_error = Some(format!("armazenamento indisponível: {error}"))
                     }
                 }
-                Err(error) => app.save_error = Some(format!("armazenamento indisponível: {error}")),
-            },
+            }
             None => app.save_error = Some("pasta de configuração indisponível".into()),
         }
+        app.retry_interrupted_analyses();
         app
+    }
+
+    fn retry_interrupted_analyses(&mut self) {
+        let retries: Vec<(String, String)> = self
+            .notes
+            .iter_mut()
+            .filter_map(|note| {
+                let retry = note.summary_status == "Lendo texto do print localmente…"
+                    || note
+                        .summary_status
+                        .starts_with("Falha na leitura local do print:");
+                if !retry {
+                    return None;
+                }
+                let file = note.images.first()?.file.clone();
+                note.summary_status = "Lendo texto do print localmente…".into();
+                Some((note.id.clone(), file))
+            })
+            .collect();
+        if !retries.is_empty() {
+            self.dirty_since = Some(Instant::now());
+        }
+        for (note_id, file) in retries {
+            self.queue_analysis(note_id, file);
+        }
     }
 
     fn store(&self) -> Result<&Store, String> {
@@ -190,6 +261,7 @@ impl NotesApp {
                     id: Uuid::new_v4().to_string(),
                     name: format!("captura-{date}"),
                     file: file.clone(),
+                    drive_file_ids: Default::default(),
                 }],
                 created_at: timestamp.clone(),
                 updated_at: timestamp,
@@ -197,7 +269,8 @@ impl NotesApp {
         );
         self.active_note = Some(id.clone());
         self.dirty_since = Some(Instant::now());
-        self.queue_analysis(id, file);
+        self.queue_analysis(id, file.clone());
+        self.upload_capture_if_connected(&file);
         self.toast("Print salvo; preparando título e resumo".into());
     }
 
@@ -240,16 +313,25 @@ impl NotesApp {
         }
         let note_id = self.notes[index].id.clone();
         let image_count = self.notes[index].images.len() + 1;
+        let drive_file_ids = self
+            .notes
+            .iter()
+            .flat_map(|note| &note.images)
+            .find(|image| image.file == file)
+            .map(|image| image.drive_file_ids.clone())
+            .unwrap_or_default();
         self.notes[index].images.push(Image {
             id: Uuid::new_v4().to_string(),
             name: format!("captura-{image_count}"),
             file: file.clone(),
+            drive_file_ids,
         });
         if self.notes[index].summary.trim().is_empty() {
             self.notes[index].summary_status = "Lendo texto do print localmente…".into();
         }
         self.mark_note_changed(index);
-        self.queue_analysis(note_id, file);
+        self.queue_analysis(note_id, file.clone());
+        self.upload_capture_if_connected(&file);
         self.toast("Captura anexada à nota".into());
         true
     }
@@ -289,6 +371,46 @@ impl NotesApp {
                 self.dirty_since = None;
                 self.save_error = Some(error);
             }
+        }
+    }
+
+    fn upload_capture_if_connected(&mut self, file: &str) {
+        if !self.drive_connected {
+            return;
+        }
+        if self.drive_folder_id.as_ref().is_some_and(|folder_id| {
+            self.notes
+                .iter()
+                .flat_map(|note| &note.images)
+                .any(|image| {
+                    image.file == file && image.drive_file_ids.contains_key(folder_id)
+                })
+        }) {
+            return;
+        }
+        let Some(sender) = &self.drive_command_tx else {
+            self.toast("Sincronização do Google Drive indisponível".into());
+            return;
+        };
+        match sender.send(DriveCommand::UploadFile(file.to_owned())) {
+            Ok(()) => {
+                self.drive_busy = true;
+                self.drive_status = "Enviando captura…".into();
+            }
+            Err(error) => {
+                self.toast(format!("Não foi possível iniciar o upload: {error}"));
+            }
+        }
+    }
+
+    fn send_drive_command(&mut self, command: DriveCommand) {
+        let Some(sender) = &self.drive_command_tx else {
+            self.toast("Sincronização do Google Drive indisponível".into());
+            return;
+        };
+        if let Err(error) = sender.send(command) {
+            self.drive_busy = false;
+            self.toast(format!("Não foi possível iniciar a sincronização: {error}"));
         }
     }
 
@@ -334,6 +456,9 @@ impl NotesApp {
                 {
                     note.title = result.title;
                 }
+                if note.body.trim().is_empty() && result.recognized {
+                    note.body = result.details;
+                }
                 let edited = note.summary_status == "Resumo editado";
                 let pending = note.summary_status == "Lendo texto do print localmente…";
                 if !edited && (pending || note.summary.trim().is_empty()) {
@@ -353,7 +478,7 @@ impl NotesApp {
                 note.updated_at = now_iso();
                 self.dirty_since = Some(Instant::now());
                 self.toast(if result.recognized {
-                    "Título e resumo atualizados pelo print".into()
+                    "Título, resumo e detalhes preenchidos pelo print".into()
                 } else {
                     "Print salvo; não havia texto legível para resumir".into()
                 });
@@ -383,6 +508,65 @@ impl NotesApp {
         }
         while let Ok((note_id, result)) = self.analysis_rx.try_recv() {
             self.finish_analysis(note_id, result);
+        }
+        while let Ok(event) = self.drive_event_rx.try_recv() {
+            match event {
+                DriveEvent::Status(status) => {
+                    self.drive_status = status;
+                    self.drive_busy = true;
+                }
+                DriveEvent::Connected { folder_id } => {
+                    self.drive_connected = true;
+                    self.drive_folder_id = Some(folder_id);
+                    self.drive_status = "Conectado ao Google Drive".into();
+                    self.drive_client_secret.clear();
+                }
+                DriveEvent::Disconnected => {
+                    self.drive_connected = false;
+                    self.drive_busy = false;
+                    self.drive_folder_id = None;
+                    self.drive_status = "Desconectado".into();
+                }
+                DriveEvent::Uploaded {
+                    local_file,
+                    folder_id,
+                    drive_file_id,
+                } => {
+                    let mut changed = false;
+                    for image in self
+                        .notes
+                        .iter_mut()
+                        .flat_map(|note| &mut note.images)
+                        .filter(|image| image.file == local_file)
+                    {
+                        image
+                            .drive_file_ids
+                            .insert(folder_id.clone(), drive_file_id.clone());
+                        changed = true;
+                    }
+                    if changed {
+                        self.dirty_since = Some(Instant::now());
+                        self.save_notes();
+                    }
+                }
+                DriveEvent::SyncFinished { uploaded } => {
+                    self.drive_connected = true;
+                    self.drive_busy = false;
+                    self.drive_status = if uploaded == 0 {
+                        "Tudo sincronizado".into()
+                    } else {
+                        format!("{uploaded} captura(s) sincronizada(s)")
+                    };
+                    if uploaded > 0 {
+                        self.toast("Capturas enviadas ao Google Drive".into());
+                    }
+                }
+                DriveEvent::Error(error) => {
+                    self.drive_busy = false;
+                    self.drive_status = "Erro na sincronização".into();
+                    self.toast(error);
+                }
+            }
         }
     }
 
@@ -464,6 +648,28 @@ impl NotesApp {
                 {
                     self.captures_only = true;
                 }
+                ui.add_space(18.0);
+                ui.separator();
+                ui.label(RichText::new("SINCRONIZAÇÃO").strong().size(10.0).color(MUTED));
+                if ui
+                    .button(if self.drive_connected {
+                        "Google Drive · conectado"
+                    } else {
+                        "Conectar Google Drive"
+                    })
+                    .clicked()
+                {
+                    self.drive_settings_open = true;
+                }
+                ui.label(
+                    RichText::new(&self.drive_status)
+                        .size(10.0)
+                        .color(if self.drive_status.starts_with("Erro") {
+                            ERROR
+                        } else {
+                            MUTED
+                        }),
+                );
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     let save_status = if self.dirty_since.is_some() {
                         "Salvando alterações…"
@@ -669,6 +875,112 @@ impl NotesApp {
         self.editor_open = open;
     }
 
+    fn show_drive_settings(&mut self, ctx: &egui::Context) {
+        if !self.drive_settings_open {
+            return;
+        }
+        let mut open = self.drive_settings_open;
+        egui::Window::new("Google Drive")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(460.0)
+            .show(ctx, |ui| {
+                ui.label("Sincronize suas capturas em uma pasta privada do seu Drive.");
+                ui.add_space(12.0);
+                ui.label("ID do cliente OAuth (aplicativo para computador)")
+                    .on_hover_text("Crie um cliente OAuth Desktop no mesmo projeto Google Cloud.");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.drive_client_id)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("...apps.googleusercontent.com"),
+                );
+                ui.add_space(8.0);
+                ui.label("Segredo do cliente (se fornecido pelo Google)");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.drive_client_secret)
+                        .desired_width(f32::INFINITY)
+                        .password(true)
+                        .hint_text("Deixe vazio para usar o segredo salvo neste dispositivo"),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(
+                        "Habilite a Google Drive API no projeto Cloud. Use um cliente OAuth \
+                         Desktop (não o cliente Web do Vercel). O app acessa apenas os arquivos \
+                         que ele próprio criar; token e segredo ficam no Gerenciador de \
+                         Credenciais do Windows.",
+                    )
+                    .size(11.0)
+                    .color(MUTED),
+                );
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    if !self.drive_connected {
+                        if ui
+                            .add_enabled(
+                                !self.drive_busy && self.storage_ready,
+                                egui::Button::new("Conectar conta")
+                                    .fill(GREEN)
+                                    .corner_radius(egui::CornerRadius::same(8)),
+                            )
+                            .clicked()
+                        {
+                            let client_id = self.drive_client_id.trim().to_owned();
+                            if client_id.is_empty() {
+                                self.toast("Informe o ID do cliente OAuth.".into());
+                            } else {
+                                self.drive_busy = true;
+                                self.drive_status = "Abrindo autorização do Google…".into();
+                                self.send_drive_command(DriveCommand::Connect {
+                                    client_id,
+                                    client_secret: self.drive_client_secret.clone(),
+                                });
+                            }
+                        }
+                    } else {
+                        if ui
+                            .add_enabled(
+                                !self.drive_busy,
+                                egui::Button::new("Sincronizar pendências"),
+                            )
+                            .clicked()
+                        {
+                            self.save_notes();
+                            self.drive_busy = true;
+                            self.drive_status = "Procurando capturas pendentes…".into();
+                            self.send_drive_command(DriveCommand::Sync);
+                        }
+                        if ui
+                            .add_enabled(
+                                !self.drive_busy,
+                                egui::Button::new("Desconectar"),
+                            )
+                            .clicked()
+                        {
+                            self.drive_busy = true;
+                            self.drive_status = "Revogando acesso…".into();
+                            self.send_drive_command(DriveCommand::Disconnect);
+                        }
+                        if let Some(folder_id) = &self.drive_folder_id {
+                            if ui.button("Abrir pasta").clicked() {
+                                let url =
+                                    format!("https://drive.google.com/drive/folders/{folder_id}");
+                                if let Err(error) = webbrowser::open(&url) {
+                                    self.toast(format!("Não foi possível abrir o Drive: {error}"));
+                                }
+                            }
+                        }
+                    }
+                });
+                if self.drive_busy {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(&self.drive_status).color(MUTED));
+                }
+            });
+        self.drive_settings_open = open;
+    }
+
     fn show_editor(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, index: usize) {
         let created_at = display_date(&self.notes[index].created_at);
         ui.label(RichText::new(format!("Criada em {created_at}")).size(10.0).color(MUTED));
@@ -706,12 +1018,13 @@ impl NotesApp {
             changed |= summary_changed;
             ui.add_space(10.0);
             ui.separator();
+            ui.label(RichText::new("DETALHES").strong().size(10.0).color(MUTED));
             changed |= ui
                 .add(
                     egui::TextEdit::multiline(&mut note.body)
                         .desired_rows(12)
                         .desired_width(f32::INFINITY)
-                        .hint_text("Comece a escrever suas ideias..."),
+                        .hint_text("O texto reconhecido do print e suas anotações aparecerão aqui."),
                 )
                 .changed();
             attach_image = ui.button("▧  Anexar imagem da área de transferência").clicked();
@@ -880,6 +1193,7 @@ impl eframe::App for NotesApp {
         self.show_sidebar(ctx);
         self.show_main_panel(ctx);
         self.show_editor_window(ctx);
+        self.show_drive_settings(ctx);
         self.show_zoomed_image(ctx);
         self.show_delete_confirmation(ctx);
 
@@ -932,7 +1246,7 @@ fn watch_clipboard(store: Arc<Store>, sender: Sender<Result<String, String>>) {
                         last_error = Some(error);
                     }
                     None
-                }
+                },
             },
             Err(arboard::Error::ContentNotAvailable) => {
                 last_error = None;

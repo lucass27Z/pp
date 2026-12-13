@@ -18,6 +18,10 @@ pub fn recognize_text(image_path: &Path) -> Result<String, String> {
     let image_path = image_path
         .canonicalize()
         .map_err(|error| format!("localizar imagem para OCR: {error}"))?;
+    let image_path = image_path
+        .to_str()
+        .ok_or_else(|| "caminho da imagem não pode ser convertido para texto".to_owned())?;
+    let image_path = strip_extended_windows_prefix(image_path);
     let mut child = Command::new("powershell.exe")
         .args([
             "-NoProfile",
@@ -94,12 +98,21 @@ fn encode_powershell(script: &str) -> String {
     STANDARD.encode(bytes)
 }
 
+fn strip_extended_windows_prefix(path: &str) -> String {
+    if let Some(unc_path) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc_path}")
+    } else {
+        path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
+    }
+}
+
 const OCR_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try {
   Add-Type -AssemblyName System.Runtime.WindowsRuntime
-  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions]::GetMethods() | Where-Object {
+  $extensionType = [System.WindowsRuntimeSystemExtensions]
+  $asTaskGeneric = ($extensionType.GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
   })[0]
   function Await($op, [Type]$type) {
@@ -163,6 +176,18 @@ mod tests {
         assert_eq!(
             STANDARD.decode(encode_powershell("A")).unwrap(),
             vec![b'A', 0]
+        );
+    }
+
+    #[test]
+    fn removes_extended_windows_path_prefix() {
+        assert_eq!(
+            strip_extended_windows_prefix(r"\\?\C:\Users\me\capture.png"),
+            r"C:\Users\me\capture.png"
+        );
+        assert_eq!(
+            strip_extended_windows_prefix(r"\\?\UNC\server\share\capture.png"),
+            r"\\server\share\capture.png"
         );
     }
 }

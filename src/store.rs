@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -31,6 +32,8 @@ pub struct Image {
     pub id: String,
     pub name: String,
     pub file: String,
+    #[serde(default)]
+    pub drive_file_ids: HashMap<String, String>,
 }
 
 pub struct Store {
@@ -157,7 +160,7 @@ fn to_lower_hex(bytes: &[u8]) -> String {
     result
 }
 
-fn write_file_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_file_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let parent = path.parent().expect("target files always have a parent");
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();
     let temp_path = parent.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
@@ -223,6 +226,7 @@ mod tests {
                 id: "i".into(),
                 name: "captura".into(),
                 file,
+                drive_file_ids: HashMap::new(),
             }],
             created_at: "2026-12-12T00:00:00Z".into(),
             updated_at: "2026-12-12T00:00:00Z".into(),
@@ -233,7 +237,10 @@ mod tests {
     fn saves_and_loads_notes_and_replaces_existing_file() {
         let store = test_store();
         let file = store.save_image(b"png-bytes", ".png").unwrap();
-        let note = note_with_image(file);
+        let mut note = note_with_image(file);
+        note.images[0]
+            .drive_file_ids
+            .insert("folder".into(), "remote-file".into());
         store.save_notes(&[note.clone()]).unwrap();
         let mut updated = note.clone();
         updated.title = "Atualizada".into();
@@ -268,6 +275,16 @@ mod tests {
     fn missing_notes_file_is_empty() {
         let store = test_store();
         assert!(store.load_notes().unwrap().is_empty());
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+
+    #[test]
+    fn older_notes_without_drive_file_ids_still_load() {
+        let store = test_store();
+        let data = br#"[{"id":"n","title":"Nota","body":"","images":[{"id":"i","name":"print","file":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"}],"createdAt":"2026-12-12T00:00:00Z","updatedAt":"2026-12-12T00:00:00Z"}]"#;
+        fs::write(store.notes_path(), data).unwrap();
+        let notes = store.load_notes().unwrap();
+        assert!(notes[0].images[0].drive_file_ids.is_empty());
         let _ = fs::remove_dir_all(&store.dir);
     }
 }

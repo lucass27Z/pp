@@ -6,6 +6,7 @@ use std::collections::HashSet;
 pub struct OcrSummary {
     pub title: String,
     pub summary: String,
+    pub details: String,
     pub recognized: bool,
 }
 
@@ -49,10 +50,12 @@ pub fn summarize_ocr_text(text: &str) -> OcrSummary {
         return OcrSummary {
             title: String::new(),
             summary: NO_READABLE_TEXT.to_owned(),
+            details: String::new(),
             recognized: false,
         };
     }
 
+    let details = truncate_chars(&lines.join("\n"), 5000);
     let title = lines
         .iter()
         .find(|line| line.chars().count() <= 90)
@@ -72,6 +75,7 @@ pub fn summarize_ocr_text(text: &str) -> OcrSummary {
     OcrSummary {
         title: truncate_chars(title, 120),
         summary: truncate_chars(&summary, 320),
+        details,
         recognized: true,
     }
 }
@@ -113,6 +117,10 @@ mod tests {
         );
         assert_eq!(result.title, "Plano de lançamento");
         assert_eq!(result.summary, "Reunião com o time de produto amanhã");
+        assert_eq!(
+            result.details,
+            "Plano de lançamento\nReunião com o time de produto amanhã"
+        );
         assert!(result.recognized);
     }
 
@@ -122,6 +130,7 @@ mod tests {
         assert!(!result.recognized);
         assert!(result.title.is_empty());
         assert_eq!(result.summary, NO_READABLE_TEXT);
+        assert!(result.details.is_empty());
     }
 
     #[test]
