@@ -5,7 +5,7 @@ use crate::{
     summary::{summarize_ocr_text, OcrSummary},
 };
 use arboard::Clipboard;
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, Local, SecondsFormat, Utc};
 use eframe::egui::{self, Color32, RichText, TextureHandle, TextureOptions, Vec2};
 use image::{ImageBuffer, ImageFormat, Rgba};
 use sha2::{Digest, Sha256};
@@ -28,6 +28,7 @@ const SIDEBAR: Color32 = Color32::from_rgb(32, 36, 33);
 const CARD: Color32 = Color32::from_rgb(39, 44, 41);
 const BORDER: Color32 = Color32::from_rgb(58, 65, 60);
 const ERROR: Color32 = Color32::from_rgb(255, 142, 135);
+const SAVE_RETRY: Duration = Duration::from_secs(5);
 
 pub fn run() {
     let options = eframe::NativeOptions {
@@ -246,7 +247,7 @@ impl NotesApp {
             return;
         }
         let now = Utc::now();
-        let date = now.format("%d/%m %H:%M").to_string();
+        let date = now.with_timezone(&Local).format("%d/%m %H:%M").to_string();
         let timestamp = now.to_rfc3339_opts(SecondsFormat::Millis, true);
         let id = Uuid::new_v4().to_string();
         self.notes.insert(
@@ -368,7 +369,8 @@ impl NotesApp {
                 self.save_error = None;
             }
             Err(error) => {
-                self.dirty_since = None;
+                // Mantém pendente e tenta de novo em alguns segundos.
+                self.dirty_since = Some(Instant::now() + SAVE_RETRY);
                 self.save_error = Some(error);
             }
         }
@@ -588,7 +590,9 @@ impl NotesApp {
         }
         if save {
             self.save_notes();
-            self.toast("Notas salvas".into());
+            if self.save_error.is_none() {
+                self.toast("Notas salvas".into());
+            }
         }
         if paste_image && self.attach_clipboard_image() {
             ctx.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::V));
@@ -671,10 +675,10 @@ impl NotesApp {
                         }),
                 );
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    let save_status = if self.dirty_since.is_some() {
-                        "Salvando alterações…"
-                    } else if self.save_error.is_some() {
+                    let save_status = if self.save_error.is_some() {
                         "Erro ao salvar"
+                    } else if self.dirty_since.is_some() {
+                        "Salvando alterações…"
                     } else {
                         "Salvo neste dispositivo"
                     };
@@ -873,6 +877,9 @@ impl NotesApp {
                     .show(ui, |ui| self.show_editor(ui, ctx, index));
             });
         self.editor_open = open;
+        if !open {
+            self.confirm_delete = false;
+        }
     }
 
     fn show_drive_settings(&mut self, ctx: &egui::Context) {
@@ -1028,6 +1035,9 @@ impl NotesApp {
                 )
                 .changed();
             attach_image = ui.button("▧  Anexar imagem da área de transferência").clicked();
+            if ui.button(RichText::new("Excluir nota").color(ERROR)).clicked() {
+                self.confirm_delete = true;
+            }
         }
 
         if attach_image {
@@ -1216,6 +1226,12 @@ impl eframe::App for NotesApp {
         }
         ctx.request_repaint_after(Duration::from_millis(180));
     }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.dirty_since.is_some() {
+            self.save_notes();
+        }
+    }
 }
 
 fn watch_clipboard(store: Arc<Store>, sender: Sender<Result<String, String>>) {
@@ -1312,7 +1328,9 @@ fn display_title(note: &Note) -> String {
 }
 
 fn display_date(value: &str) -> String {
-    value.get(..10).unwrap_or(value).to_owned()
+    DateTime::parse_from_rfc3339(value)
+        .map(|date| date.with_timezone(&Local).format("%d/%m/%Y").to_string())
+        .unwrap_or_else(|_| value.to_owned())
 }
 
 fn truncate(value: &str, max_chars: usize) -> String {
