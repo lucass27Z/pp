@@ -737,15 +737,17 @@ impl NotesApp {
                     ui.colored_label(ERROR, error);
                 }
 
-                let query = self.search.to_lowercase();
+                let query = fold_for_search(&self.search);
                 let mut visible: Vec<Note> = self
                     .notes
                     .iter()
                     .filter(|note| {
                         (!self.captures_only || !note.images.is_empty())
-                            && format!("{} {} {}", note.title, note.summary, note.body)
-                                .to_lowercase()
-                                .contains(&query)
+                            && fold_for_search(&format!(
+                                "{} {} {}",
+                                note.title, note.summary, note.body
+                            ))
+                            .contains(&query)
                     })
                     .cloned()
                     .collect();
@@ -1319,6 +1321,26 @@ fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// Minúsculas e sem acentos, para a busca.
+fn fold_for_search(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        // Marcas combinantes, presentes em texto decomposto (NFD).
+        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        })
+        .collect()
+}
+
 fn display_title(note: &Note) -> String {
     if note.title.trim().is_empty() {
         "Sem título".into()
@@ -1349,6 +1371,12 @@ mod tests {
     fn clipboard_image_is_encoded_as_png() {
         let png = encode_clipboard_image(1, 1, vec![255, 0, 0, 255]).unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+
+    #[test]
+    fn search_ignores_case_and_accents() {
+        assert_eq!(fold_for_search("REUNIÃO de Ação"), "reuniao de acao");
+        assert_eq!(fold_for_search("reunia\u{0303}o"), "reuniao");
     }
 
     #[test]
