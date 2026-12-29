@@ -1,0 +1,15 @@
+{
+  "name": "who",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WHO site (based on anoma.ly), built with TypeScript",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "dev": "node dist/server.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3"
+  }
+}

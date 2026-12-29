@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WHO</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <meta name="theme-color" content="#000000">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="WHO">
+    <meta property="og:title" content="WHO">
+    <meta property="og:url" content="/">
+    <meta property="og:image" content="/og-image.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="WHO">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="WHO">
+    <meta name="twitter:image" content="/og-image.png">
+    <meta name="twitter:image:alt" content="WHO">
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": "/#website",
+        "name": "WHO",
+                "url": "/",
+        "inLanguage": "en",
+        "publisher": {
+          "@type": "Organization",
+          "name": "WHO",
+          "url": "/",
+          "logo": "/icon-512.png"
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Rock+Salt&family=Caveat+Brush&family=Gochi+Hand&family=Nothing+You+Could+Do&family=Reenie+Beanie&family=Knewave&family=Sedgwick+Ave&family=Sedgwick+Ave+Display&family=Covered+By+Your+Grace&family=Kaushan+Script&family=Yellowtail&family=Marck+Script&family=Damion&family=Homemade+Apple&family=Mrs+Saint+Delafield&family=Rubik+Wet+Paint&family=Shadows+Into+Light&family=Just+Another+Hand&family=Zeyada&display=block">
+    <style>
+      html,
+      body {
+        width: 100%;
+        min-height: 100%;
+        margin: 0;
+        background: #000;
+      }
+
+      body {
+        color: #fff;
+        font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+        overflow-x: hidden;
+      }
+
+      .hero {
+        display: grid;
+        min-height: calc(100svh - 300px);
+        place-items: center;
+      }
+
+      .hero a {
+        display: block;
+        color: #fff;
+        text-decoration: none;
+      }
+
+      .hero img {
+        display: block;
+        width: min(88vw, 1100px, (100svh - 300px) * 2);
+        height: auto;
+        user-select: none;
+      }
+
+      .work {
+        width: min(100% - 48px, 1440px);
+        margin: 0 auto;
+        padding: 0 0 72px;
+      }
+
+      .work-heading {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 24px 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.28);
+      }
+
+      .work-heading h1 {
+        margin: 0;
+        font-size: clamp(2.5rem, 6vw, 6rem);
+        font-weight: 500;
+        letter-spacing: -0.06em;
+        line-height: 0.92;
+        white-space: nowrap;
+      }
+
+      .work-heading p {
+        max-width: 290px;
+        margin: 0;
+        text-align: right;
+        color: rgba(255, 255, 255, 0.62);
+        font-size: 0.78rem;
+        letter-spacing: 0.12em;
+        line-height: 1.45;
+        text-transform: uppercase;
+      }
+
+      .work-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border-top: 1px solid rgba(255, 255, 255, 0.28);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+      }
+
+      .work-card {
+        position: relative;
+        display: flex;
+        min-height: 430px;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 24px;
+        color: #fff;
+        isolation: isolate;
+        text-decoration: none;
+        transition:
+          color 220ms ease,
+          background 220ms ease;
+      }
+
+      .work-card + .work-card {
+        border-left: 1px solid rgba(255, 255, 255, 0.28);
+      }
+
+      .work-card[href]:hover,
+      .work-card.hover-card:hover,
+      .work-card[href]:focus-visible {
+        color: #000;
+        background: #e9ff4f;
+      }
+
+      .work-card[href]:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -6px;
+      }
+
+      .card-video {
+        position: absolute;
+        z-index: -2;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0;
+        transition: opacity 220ms ease;
+      }
+
+      .work-card.has-video::before {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        content: "";
+        background: rgba(0, 0, 0, 0.38);
+        opacity: 0;
+        transition: opacity 220ms ease;
+      }
+
+      .work-card.has-video:hover,
+      .work-card.has-video:focus-visible {
+        color: #fff;
+        background: #000;
+      }
+
+      .work-card.has-video:hover .card-video,
+      .work-card.has-video:hover::before,
+      .work-card.has-video:focus-visible .card-video,
+      .work-card.has-video:focus-visible::before {
+        opacity: 1;
+      }
+
+      .work-card.has-video:hover .card-copy,
+      .work-card.has-video:focus-visible .card-copy {
+        color: rgba(255, 255, 255, 0.76);
+      }
+
+      .card-number,
+      .card-action {
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .card-title {
+        margin: auto 0 16px;
+        font-size: clamp(2.5rem, 4.5vw, 5.25rem);
+        font-weight: 500;
+        letter-spacing: -0.06em;
+        line-height: 0.9;
+      }
+
+      .card-copy {
+        max-width: 330px;
+        min-height: 3.2em;
+        margin: 0 0 44px;
+        color: rgba(255, 255, 255, 0.62);
+        font-size: 1rem;
+        line-height: 1.55;
+        transition: color 220ms ease;
+      }
+
+      .work-card:not(.has-video):hover .card-copy,
+      .work-card:not(.has-video):focus-visible .card-copy {
+        color: rgba(0, 0, 0, 0.66);
+      }
+
+      .card-action {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .card-action::after {
+        content: "\2197";
+        font-size: 1.1rem;
+      }
+
+      .makers-mark {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 0 0 24px;
+        color: rgba(255, 255, 255, 0.42);
+        text-decoration: none;
+        transition: color 180ms ease;
+      }
+
+      .makers-mark:hover,
+      .makers-mark:focus-visible {
+        color: rgba(255, 255, 255, 0.72);
+      }
+
+      .makers-mark:focus-visible {
+        outline: 1px solid rgba(255, 255, 255, 0.5);
+        outline-offset: 4px;
+      }
+
+      .makers-kicker {
+        font-size: 0.6rem;
+        font-weight: 500;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .makers-name {
+        font-size: 1.05rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      .makers-mark img {
+        display: block;
+        width: 116px;
+        height: auto;
+        opacity: 0.48;
+        transition: opacity 180ms ease;
+      }
+
+      .makers-mark:hover img,
+      .makers-mark:focus-visible img {
+        opacity: 0.72;
+      }
+
+      .sound-toggle {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        padding: 0;
+        color: rgba(255, 255, 255, 0.68);
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        cursor: pointer;
+        opacity: 0.58;
+        z-index: 10;
+        transition:
+          background 160ms ease,
+          border-color 160ms ease,
+          color 160ms ease,
+          opacity 160ms ease,
+          transform 160ms ease;
+      }
+
+      .sound-toggle:hover,
+      .sound-toggle:focus-visible {
+        color: rgba(255, 255, 255, 0.9);
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.22);
+        opacity: 1;
+        transform: translateY(-1px);
+      }
+
+      .sound-toggle:focus-visible {
+        outline: 2px solid rgba(255, 255, 255, 0.42);
+        outline-offset: 3px;
+      }
+
+      .sound-toggle svg {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+      }
+
+      .sound-toggle .icon-unmuted,
+      .sound-toggle[aria-pressed="true"] .icon-muted {
+        display: none;
+      }
+
+      .sound-toggle[aria-pressed="true"] .icon-unmuted {
+        display: block;
+      }
+
+      @media (max-width: 800px) {
+        .work {
+          width: min(100% - 32px, 1440px);
+          padding-bottom: 48px;
+        }
+
+        .work-heading {
+          align-items: start;
+          box-sizing: border-box;
+          flex-direction: column;
+          padding: 24px 20px;
+        }
+
+        .work-heading h1 {
+          font-size: clamp(2rem, 9.2vw, 2.5rem);
+          white-space: normal;
+        }
+
+        .work-heading p {
+          text-align: left;
+        }
+
+        .work-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .work-card {
+          box-sizing: border-box;
+          min-height: 340px;
+          padding: 20px;
+        }
+
+        .work-card + .work-card {
+          border-top: 1px solid rgba(255, 255, 255, 0.28);
+          border-left: 0;
+        }
+
+        .card-copy {
+          margin-bottom: 32px;
+        }
+
+        .makers-mark {
+          padding-bottom: 20px;
+        }
+
+        .sound-toggle {
+          right: 16px;
+          bottom: 16px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .work-card,
+        .card-copy,
+        .sound-toggle {
+          transition: none;
+        }
+      }
+          .who-logo {
+        display: grid;
+        place-items: center;
+        width: min(88vw, 1100px, (100svh - 300px) * 2);
+        aspect-ratio: 2 / 1;
+        color: #fff;
+        user-select: none;
+        overflow: hidden;
+      }
+      .who-logo span {
+        color: #fff;
+        position: relative;
+        display: inline-block;
+        font-size: min(22vw, 280px, (100svh - 300px) * 0.5);
+        line-height: 1;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <audio id="soundtrack" src="skateboard-punk.mp3" autoplay muted loop></audio>
+    <main>
+      <section class="hero" aria-label="WHO">
+        <a href="#" aria-label="WHO">
+          <span class="who-logo" id="who-logo" role="img" aria-label="WHO logo variations"><span>WHO</span></span>
+        </a>
+      </section>
+      <section class="work" aria-labelledby="work-title">
+        <a class="makers-mark" href="https://github.com/lucass27Z" target="_blank" rel="noopener noreferrer">
+          <span class="makers-kicker">Created for</span>
+          <span class="makers-name">lucass27Z</span>
+        </a>
+        <header class="work-heading">
+          <h1 id="work-title">Procurando o WHO.</h1>
+          <p>Experimentos, experiências e ideias ambiciosas do WHO.</p>
+        </header>
+        <div class="work-grid">
+          <div class="work-card hover-card">
+            <span class="card-number">01 / Entertainment</span>
+            <h2 class="card-title">Rebase</h2>
+            <p class="card-copy">Live trivia. Real prizes.</p>
+            <span class="card-action">Play Rebase</span>
+          </div>
+          <a class="work-card has-video" href="https://x.com/who" target="_blank" rel="noopener noreferrer">
+            <video class="card-video" muted loop playsinline preload="metadata" data-hover-video>
+              <source src="rio-title.mp4" type="video/mp4">
+            </video>
+            <span class="card-number">02 / Location</span>
+            <h2 class="card-title">Rio de Janeiro</h2>
+            <p class="card-copy">My desk is the ocean, and I'm always around.</p>
+            <span class="card-action">Follow</span>
+          </a>
+          <a class="work-card" href="mailto:help@who.com">
+            <span class="card-number">03 / Partnerships</span>
+            <h2 class="card-title">Let's connect</h2>
+            <p class="card-copy">We partner with incredible people doing incredible things.</p>
+            <span class="card-action">Talk to our team</span>
+          </a>
+        </div>
+      </section>
+</main>
+    <button
+      class="sound-toggle"
+      id="sound-toggle"
+      type="button"
+      aria-label="Unmute soundtrack"
+      aria-pressed="false"
+    >
+      <svg class="icon-muted" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM17.78 9.22a.75.75 0 1 0-1.06 1.06L18.44 12l-1.72 1.72a.75.75 0 1 0 1.06 1.06l1.72-1.72 1.72 1.72a.75.75 0 1 0 1.06-1.06L20.56 12l1.72-1.72a.75.75 0 1 0-1.06-1.06l-1.72 1.72-1.72-1.72Z" />
+      </svg>
+      <svg class="icon-unmuted" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM18.584 5.106a.75.75 0 0 1 1.06 0c3.808 3.807 3.808 9.98 0 13.788a.75.75 0 0 1-1.06-1.06 8.25 8.25 0 0 0 0-11.668.75.75 0 0 1 0-1.06Z" />
+        <path d="M15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z" />
+      </svg>
+    </button>
+  <script src="dist/main.js"></script>
+  </body>
+</html>
